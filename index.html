@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kass's Work & Pay Tracker</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f1f5f9;color:#172b42;margin:0;padding:15px}
+main{max-width:750px;margin:auto}
+h1{font-size:25px;text-align:center}
+.card{background:white;border-radius:12px;padding:15px;margin:12px 0;box-shadow:0 2px 7px #0001}
+label{display:block;margin:10px 0;font-size:14px}
+input,select,button{width:100%;padding:11px;margin-top:5px;border:1px solid #ccd3dc;border-radius:8px;font-size:16px}
+button{background:#1769aa;color:white;border:0;font-weight:bold}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.summary .card{margin:0}
+.big{font-size:25px;font-weight:bold;color:#1769aa}
+.small{font-size:13px;color:#64748b}
+.day{border-left:5px solid #1769aa}
+[hidden]{display:none!important}
+</style>
+</head>
+
+<body>
+<main>
+<h1>Kass's Work & Pay Tracker</h1>
+
+<div class="card">
+<label>Pay week
+<select id="pattern">
+<option value="4">Thursday to Wednesday</option>
+<option value="1">Monday to Sunday</option>
+</select>
+</label>
+
+<label>Pay week commencing
+<input type="date" id="week">
+</label>
+
+<p id="range" class="small"></p>
+</div>
+
+<div class="summary">
+<div class="card">
+<div class="small">Weekly total</div>
+<div class="big" id="total">0.00 h</div>
+</div>
+
+<div class="card">
+<div class="small">Balance vs 38 hours</div>
+<div class="big" id="balance">-38.00 h</div>
+</div>
+
+<div class="card">
+<div class="small">Worked hours</div>
+<strong id="worked">0.00 h</strong>
+</div>
+
+<div class="card">
+<div class="small">Paid leave</div>
+<strong id="leave">0.00 h</strong>
+</div>
+</div>
+
+<div id="days"></div>
+
+<div class="card">
+<p class="small">
+Default start: 4:00 am.
+Default paid break: 30 minutes.
+Paid breaks are included in your shift.
+Only unpaid breaks are deducted.
+Sick and annual leave count as 7.6 hours each.
+Your entries save automatically on this device.
+</p>
+
+<button id="export">Export backup</button>
+
+<label>Import backup
+<input type="file" id="import" accept=".json">
+</label>
+
+<button id="clear">Clear this week</button>
+<p id="message" class="small"></p>
+</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const names = [
+"Sunday","Monday","Tuesday","Wednesday",
+"Thursday","Friday","Saturday"
+];
+
+const fresh = () => ({
+type:"Day off",
+start:"04:00",
+finish:"12:00",
+paid:30,
+unpaid:0
+});
+
+const iso = d => [
+d.getFullYear(),
+String(d.getMonth()+1).padStart(2,"0"),
+String(d.getDate()).padStart(2,"0")
+].join("-");
+
+const parse = s => new Date(s+"T12:00:00");
+
+const add = (d,n) => {
+let x = new Date(d);
+x.setDate(x.getDate()+n);
+return x;
+};
+
+const align = (d,w) =>
+add(d,-((d.getDay()-w+7)%7));
+
+const fmt = d =>
+d.toLocaleDateString("en-AU",{
+day:"numeric",
+month:"short",
+year:"numeric"
+});
+
+let db = {};
+
+try {
+db = JSON.parse(
+localStorage.getItem("kass-pay-v1") || "{}"
+) || {};
+} catch(e) {
+db = {};
+}
+
+let pattern = String(db.pattern || 4);
+
+$("pattern").value = pattern;
+$("week").value = iso(
+align(new Date(),Number(pattern))
+);
+
+const key = () => pattern+":"+$("week").value;
+
+function save(){
+db.pattern = pattern;
+try {
+localStorage.setItem(
+"kass-pay-v1",
+JSON.stringify(db)
+);
+} catch(e) {
+$("message").textContent =
+"Saving unavailable. Export a backup.";
+}
+}
+
+function rows(){
+if(!Array.isArray(db[key()]) ||
+db
